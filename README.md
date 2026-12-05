@@ -1,4 +1,18 @@
-<p align="center"><img src="docs/banner.svg" alt="api-vv-toolkit: from OpenAPI spec and written requirements to tested, traceable verdicts" width="100%"></p>
+<p align="center"><img src="docs/assets/brand/banner.png" alt="api-vv-toolkit: from OpenAPI spec and written requirements to tested, traceable verdicts" width="100%"></p>
+
+<!-- vet-brand-kit:start -->
+<p align="center">
+  <img src="docs/assets/brand/logo.svg" alt="API V&amp;V Toolkit logo" width="60" height="60">
+</p>
+
+<p align="center">
+  <a href="https://muhib-karim.github.io/api-vv-toolkit/"><img src="docs/assets/brand/btn-site.svg" alt="Live Report Site"></a>
+  <a href="#quick-start"><img src="docs/assets/brand/btn-quickstart.svg" alt="Quickstart"></a>
+  <a href="#api-vv-toolkit"><img src="docs/assets/brand/btn-architecture.svg" alt="Architecture"></a>
+  <a href="SECURITY.md"><img src="docs/assets/brand/btn-security.svg" alt="Security"></a>
+</p>
+<!-- vet-brand-kit:end -->
+
 
 <p align="center"><b>Generate API tests from an OpenAPI contract and written requirements, run them, and get a requirements traceability matrix with a CI gate.</b></p>
 
@@ -43,6 +57,13 @@ that run.
 An optional LLM step can suggest extra test scenarios. Its suggestions are checked against the
 spec before they enter the plan, and the prompt, raw reply and accept/reject reason are stored
 with the plan so a reviewer can see why each one was kept or dropped.
+
+
+<!-- vet-poster:start -->
+<p align="center">
+  <img src="docs/assets/brand/poster.png" alt="API V&amp;V Toolkit architecture overview" width="100%">
+</p>
+<!-- vet-poster:end -->
 
 ## Key features
 
