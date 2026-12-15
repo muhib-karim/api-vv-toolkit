@@ -10,7 +10,7 @@ import httpx
 from pydantic import Field, ValidationError
 
 from api_vv.generate import case_problems, deduplicate, matches, trace_case
-from api_vv.io import check_base_url, read_data
+from api_vv.io import check_base_url, fingerprint, read_data
 from api_vv.models import Audit, Case, LLMConfig, Model, Plan, ProposalReview, Requirement
 
 
@@ -78,11 +78,17 @@ async def complete(
     requirement_id: str,
     prompt: str,
     transport: httpx.AsyncBaseTransport | None = None,
+    *,
+    client: httpx.AsyncClient | None = None,
+    fixtures_cache: dict[str, Any] | None = None,
 ) -> str:
     if config.provider == "mock":
-        # An empty fixtures file is YAML null: no recorded replies, not a crash.
-        fixtures = read_data(config.fixtures) if config.fixtures else None
-        fixtures = {} if fixtures is None else fixtures
+        if fixtures_cache is not None:
+            fixtures: Any = fixtures_cache
+        else:
+            # An empty fixtures file is YAML null: no recorded replies, not a crash.
+            fixtures = read_data(config.fixtures) if config.fixtures else None
+            fixtures = {} if fixtures is None else fixtures
         if not isinstance(fixtures, dict):
             raise ValueError("LLM fixtures must map requirement ids to recorded responses")
         response = fixtures.get(requirement_id, {"proposals": []})
@@ -121,17 +127,24 @@ async def complete(
             ),
         )
     try:
-        async with httpx.AsyncClient(
-            transport=transport,
-            timeout=config.timeout_seconds,
-            trust_env=False,
-            follow_redirects=False,
-        ) as client:
+        if client is not None:
             response = await client.post(
                 base_url.rstrip("/") + endpoint, headers=headers, json=payload
             )
             response.raise_for_status()
             data = response.json()
+        else:
+            async with httpx.AsyncClient(
+                transport=transport,
+                timeout=config.timeout_seconds,
+                trust_env=False,
+                follow_redirects=False,
+            ) as owned_client:
+                response = await owned_client.post(
+                    base_url.rstrip("/") + endpoint, headers=headers, json=payload
+                )
+                response.raise_for_status()
+                data = response.json()
         if config.provider == "openai":
             raw = data["choices"][0]["message"]["content"]
             if not isinstance(raw, str):
@@ -165,6 +178,11 @@ def review(
         ]
     accepted: list[Case] = []
     reviews: list[ProposalReview] = []
+    existing_by_key: dict[str, tuple[str, bool, str]] = {}
+    for item in plan.cases:
+        fp = fingerprint(item)
+        key = fp if item.enabled else f"{fp}:review:{item.expected_status}"
+        existing_by_key[key] = (item.expected_status, item.negative, item.id)
     for index, entry in enumerate(data["proposals"]):
         try:
             proposal = Proposal.model_validate(entry, strict=True)
@@ -206,9 +224,12 @@ def review(
                     )
                 )
                 continue
-            case = deduplicate([case])[0]
-            # Reject contradictory expectations before merging into the human review plan.
-            deduplicate([item.model_copy(deep=True) for item in plan.cases + accepted] + [case])
+            fp = fingerprint(case)
+            case.id = "TC-" + fp[:12]
+            prev = existing_by_key.get(fp)
+            if prev is not None and (prev[0] != case.expected_status or prev[1] != case.negative):
+                raise ValueError(f"conflicting expectations for request {prev[2]}")
+            existing_by_key.setdefault(fp, (case.expected_status, case.negative, case.id))
             accepted.append(case)
             reviews.append(
                 ProposalReview(index=index, accepted=True, reason="validated", case_id=case.id)
@@ -221,26 +242,51 @@ def review(
 async def augment(
     plan: Plan, config: LLMConfig, transport: httpx.AsyncBaseTransport | None = None
 ) -> Plan:
-    for requirement in plan.requirements.requirements:
-        if requirement.verification_method not in {"test", "demonstration"}:
-            continue
-        if not wants_llm(requirement):
-            # The gate can only trace a proposal to a cover that selects llm-scenario, so a
-            # model call for any other requirement is spend that can never be accepted.
-            continue
-        prompt = prompt_for(requirement, plan)
-        raw = await complete(config, requirement.id, prompt, transport)
-        cases, reviews = review(raw, requirement, plan)
-        plan.cases = deduplicate(plan.cases + cases)
-        plan.llm_audit.append(
-            Audit(
-                requirement_id=requirement.id,
-                provider=config.provider,
-                prompt=prompt,
-                raw_response=raw,
-                reviews=reviews,
-            )
+    eligible = [
+        req
+        for req in plan.requirements.requirements
+        if req.verification_method in {"test", "demonstration"} and wants_llm(req)
+    ]
+    fixtures_cache: dict[str, Any] | None = None
+    if eligible and config.provider == "mock":
+        loaded = read_data(config.fixtures) if config.fixtures else None
+        loaded = {} if loaded is None else loaded
+        if not isinstance(loaded, dict):
+            raise ValueError("LLM fixtures must map requirement ids to recorded responses")
+        fixtures_cache = loaded
+    shared_client: httpx.AsyncClient | None = None
+    if eligible and config.provider != "mock":
+        shared_client = httpx.AsyncClient(
+            transport=transport,
+            timeout=config.timeout_seconds,
+            trust_env=False,
+            follow_redirects=False,
         )
+    try:
+        for requirement in eligible:
+            prompt = prompt_for(requirement, plan)
+            raw = await complete(
+                config,
+                requirement.id,
+                prompt,
+                transport,
+                client=shared_client,
+                fixtures_cache=fixtures_cache,
+            )
+            cases, reviews = review(raw, requirement, plan)
+            plan.cases = deduplicate(plan.cases + cases)
+            plan.llm_audit.append(
+                Audit(
+                    requirement_id=requirement.id,
+                    provider=config.provider,
+                    prompt=prompt,
+                    raw_response=raw,
+                    reviews=reviews,
+                )
+            )
+    finally:
+        if shared_client is not None:
+            await shared_client.aclose()
     covered = {(case.operation_id, case.expected_status) for case in plan.cases if case.enabled}
     plan.cases = [
         case

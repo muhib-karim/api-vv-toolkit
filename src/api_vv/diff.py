@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from typing import Any, Literal
 
+from api_vv._accel import BodyDiffEntry, fast_diff_json_bodies, fast_diff_json_bodies_batch
 from api_vv.models import Model, Operation, Parameter, Schema, Spec
 
 Direction = Literal["request", "response"]
@@ -228,10 +230,13 @@ def _template(path: str) -> str:
     return re.sub(r"\{[^}]+\}", "{}", path)
 
 
-def _param_key(param: Parameter, op: Operation) -> tuple[str, str]:
+_PATH_PLACEHOLDER_RE = re.compile(r"\{([^}]+)\}")
+
+
+def _param_key(param: Parameter, placeholder_pos: dict[str, str]) -> tuple[str, str]:
     # Renaming a path placeholder is not a contract change, so path parameters key by position.
     if param.location == "path":
-        return "path", str(re.findall(r"\{([^}]+)\}", op.path).index(param.name))
+        return "path", placeholder_pos[param.name]
     return param.location, param.name.lower() if param.location == "header" else param.name
 
 
@@ -262,8 +267,10 @@ def compare_operation(
             Change(rule=rule, breaking=breaking, operation=label, where=where, detail=detail)
         )
 
-    old_params = {_param_key(item, old): item for item in old.parameters}
-    new_params = {_param_key(item, new): item for item in new.parameters}
+    old_pos = {name: str(i) for i, name in enumerate(_PATH_PLACEHOLDER_RE.findall(old.path))}
+    new_pos = {name: str(i) for i, name in enumerate(_PATH_PLACEHOLDER_RE.findall(new.path))}
+    old_params = {_param_key(item, old_pos): item for item in old.parameters}
+    new_params = {_param_key(item, new_pos): item for item in new.parameters}
     for key in sorted(old_params.keys() - new_params.keys()):
         emit("parameter-removed", False, "parameter removed", f"parameter {'.'.join(key)}")
     for key in sorted(new_params.keys() - old_params.keys()):
@@ -441,3 +448,13 @@ def render(changes: list[Change], fmt: Format) -> str:
         for item in changes
     ]
     return "\n".join(lines) + f"\n\n{summary(changes)}\n"
+
+
+def diff_json_bodies(old_body: Any, new_body: Any) -> list[BodyDiffEntry]:
+    """Structural diff between two JSON response bodies (Rust-accelerated when available)."""
+    return fast_diff_json_bodies(old_body, new_body)
+
+
+def diff_json_bodies_batch(pairs: Sequence[tuple[Any, Any]]) -> list[list[BodyDiffEntry]]:
+    """Batch structural diff over JSON response-body pairs (Rayon-parallel in Rust)."""
+    return fast_diff_json_bodies_batch(pairs)

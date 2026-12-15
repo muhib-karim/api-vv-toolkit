@@ -33,6 +33,9 @@ Changelog = "https://github.com/muhib-karim/api-vv-toolkit/blob/main/CHANGELOG.m
 [project.scripts]
 api-vv = "api_vv.cli:main"
 
+[tool.hatch.build.targets.sdist]
+exclude = ["/rust/*/target"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/api_vv"]
 

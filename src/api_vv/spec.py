@@ -5,11 +5,12 @@ from __future__ import annotations
 import copy
 import re
 from pathlib import Path
-from typing import Any, cast
-from urllib.parse import unquote
+from typing import Any
 
 from jsonschema import Draft202012Validator
 
+from api_vv._accel import REF_ANNOTATIONS as REF_ANNOTATIONS
+from api_vv._accel import fast_resolve_refs
 from api_vv.io import read_data, unsafe_path
 from api_vv.models import (
     Header,
@@ -22,61 +23,10 @@ from api_vv.models import (
     Spec,
 )
 
-# Keywords beside a 3.1 ``$ref`` that describe the target without constraining it.
-REF_ANNOTATIONS = frozenset(
-    {
-        "summary",
-        "description",
-        "title",
-        "deprecated",
-        "readOnly",
-        "writeOnly",
-        "example",
-        "examples",
-        "default",
-        "externalDocs",
-        "$comment",
-    }
-)
-
 
 def resolve_refs(document: dict[str, Any]) -> dict[str, Any]:
     """Resolve JSON Pointers within this document, without any network access."""
-
-    def visit(value: Any, stack: tuple[str, ...] = ()) -> Any:
-        if isinstance(value, list):
-            return [visit(item, stack) for item in value]
-        if not isinstance(value, dict):
-            return value
-        if "$ref" not in value:
-            return {key: visit(item, stack) for key, item in value.items()}
-        ref = value["$ref"]
-        if not isinstance(ref, str) or not ref.startswith("#/"):
-            raise ValueError(f"only local document $refs are supported: {ref!r}")
-        if ref in stack:
-            raise ValueError(f"recursive $ref is unsupported: {ref}")
-        target: Any = document
-        try:
-            for part in unquote(ref[2:]).split("/"):
-                key = part.replace("~1", "/").replace("~0", "~")
-                target = target[int(key)] if isinstance(target, list) else target[key]
-        except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise ValueError(f"unresolved local $ref: {ref}") from exc
-        resolved = visit(target, (*stack, ref))
-        siblings = {key: visit(item, stack) for key, item in value.items() if key != "$ref"}
-        if siblings:
-            if not isinstance(resolved, dict):
-                raise ValueError("$ref siblings require an object target")
-            if document.get("openapi", "").startswith("3.1"):
-                if all(key in REF_ANNOTATIONS or key.startswith("x-") for key in siblings):
-                    # 3.1 Reference Objects may override summary/description, and annotations
-                    # constrain nothing: merge them so the target keeps its own shape.
-                    return {**resolved, **siblings}
-                # Schema siblings are conjunctive in 3.1; do not overwrite constraints.
-                return {"allOf": [resolved, siblings]}
-        return resolved
-
-    return cast(dict[str, Any], visit(document))
+    return fast_resolve_refs(document)
 
 
 def normalize_schema(schema: Schema, *, legacy: bool) -> Schema:

@@ -9,8 +9,7 @@ import re
 from collections.abc import Callable, Iterator
 from typing import Any, Literal
 
-from jsonschema import Draft202012Validator, FormatChecker
-
+from api_vv._accel import fast_is_valid, fast_trace_cases_batch
 from api_vv.io import fingerprint, scalar
 from api_vv.models import Case, Operation, Parameter, Plan, Requirements, Schema, Spec
 from api_vv.spec import validate_requirements
@@ -20,7 +19,7 @@ MAX_PROPERTY_CASES = 100
 
 
 def valid(value: Any, schema: Schema) -> bool:
-    return Draft202012Validator(schema, format_checker=FormatChecker()).is_valid(value)
+    return fast_is_valid(value, schema)
 
 
 def sample(schema: Schema) -> Any:
@@ -215,6 +214,41 @@ def trace_case(case: Case, requirements: Requirements) -> None:
     )
 
 
+def trace_cases(cases: list[Case], requirements: Requirements) -> list[list[str]]:
+    """Compute sorted requirement links for all cases via an O(R + C) inverted index."""
+    if not cases:
+        return []
+    payload = {
+        "requirements": [
+            {
+                "id": req.id,
+                "verification_method": req.verification_method,
+                "covers": [
+                    {
+                        "operation_id": cover.operation_id,
+                        "responses": cover.responses,
+                        "checks": cover.checks,
+                    }
+                    for cover in req.covers
+                ],
+            }
+            for req in requirements.requirements
+        ],
+        "cases": [
+            {
+                "id": c.id,
+                "operation_id": c.operation_id,
+                "expected_status": c.expected_status,
+                "enabled": c.enabled,
+                "checks": c.checks,
+                "requirement_ids": c.requirement_ids,
+            }
+            for c in cases
+        ],
+    }
+    return fast_trace_cases_batch(payload)
+
+
 def case_problems(case: Case, spec: Spec, *, strict_parameters: bool = False) -> list[str]:
     """Validate request shape; negative cases may intentionally violate body schemas."""
     op = spec.operations.get(case.operation_id)
@@ -258,12 +292,10 @@ def case_problems(case: Case, spec: Spec, *, strict_parameters: bool = False) ->
 def deduplicate(cases: list[Case]) -> list[Case]:
     merged: dict[str, Case] = {}
     for case in cases:
-        key = fingerprint(case)
-        # Unfinalized review templates have no established request fingerprint.
-        if not case.enabled:
-            key += ":review:" + case.expected_status
+        fp = fingerprint(case)
+        key = fp if case.enabled else f"{fp}:review:{case.expected_status}"
         if key not in merged:
-            case.id = "TC-" + fingerprint(case)[:12]
+            case.id = "TC-" + fp[:12]
             if not case.enabled:
                 case.id += "-review-" + case.expected_status
             merged[key] = case
@@ -476,8 +508,8 @@ def generate(
             )
         ]
     )
-    for case in cases:
-        trace_case(case, requirements)
+    for case, traced_ids in zip(cases, trace_cases(cases, requirements), strict=True):
+        case.requirement_ids = traced_ids
     return Plan(
         spec=spec,
         requirements=requirements,

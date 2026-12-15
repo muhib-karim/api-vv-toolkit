@@ -19,7 +19,7 @@ from api_vv import __version__
 from api_vv.diff import diff_specs, render, summary
 from api_vv.execute import execute
 from api_vv.generate import generate
-from api_vv.io import read_data, write_data
+from api_vv.io import atomic_write_text, read_data, write_data
 from api_vv.llm import augment
 from api_vv.models import Config, Plan, Requirements, Run
 from api_vv.report import (
@@ -103,9 +103,7 @@ def dispatch(args: argparse.Namespace) -> int:
         changes = diff_specs(parse_spec(args.old), parse_spec(args.new))
         content = render(changes, args.format)
         if args.out:
-            target = Path(args.out)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
+            atomic_write_text(args.out, content)
             print(f"Contract drift: {summary(changes)} (wrote {args.out})")
         else:
             print(content, end="")
@@ -163,9 +161,7 @@ def dispatch(args: argparse.Namespace) -> int:
         else markdown(data, matrix_only=True)
     )
     if args.out:
-        target = Path(args.out)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        atomic_write_text(args.out, content)
     else:
         print(content, end="")
     return 0

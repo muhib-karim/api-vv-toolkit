@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The project uses semant
 
 ### Added
 
+- Optional native Rust accelerator crate (`rust/vv_fast`, PyO3 + maturin + Rayon) wired via
+  `api_vv._accel` with a 100% parity pure-Python fallback (`API_VV_PURE_PYTHON=1`): accelerates
+  OpenAPI `$ref` DAG resolution & cycle detection (2.3–3.4x), JSON-Schema 2020-12 contract
+  validation (34.5x on Python dicts, 80.3x on raw HTTP JSON batches), O(1) traceability matrix
+  & case-to-requirement matching (12.9x–61.9x vs prior O(R×C)/O(C×R×K) scans), and structural
+  JSON body diffing (`diff_json_bodies` / `diff_json_bodies_batch`, 2.6–12.8x).
+- Reproducible benchmark harness (`benchmarks/bench_rust_accel.py`) and Rust-vs-Python parity
+  test suite (`tests/test_rust_accel.py`).
 - The HTML report has a jump strip: one chip per requirement, with its status as an icon and a
   word, linking to that requirement's row. A row reached through a link (`report.html#REQ-003`)
   is highlighted and lands below the sticky header. With the "not verified" filter on, chips
@@ -22,6 +30,11 @@ All notable changes to this project are documented here. The project uses semant
 
 ### Changed
 
+- Hardened I/O and execution paths: atomic `mkstemp` + `fsync` + `os.replace` writes in
+  `io.atomic_write_text` (used by `write_data` and `write_reports`), explicit `httpx.Limits`
+  connection pooling in `execute()` and `propose()`, O(1) inverted-index traceability and case
+  matching even in pure-Python mode, cached Jinja2 HTML template compilation, precompiled XML
+  control-char regex, and key-order-preserving LRU caching for `Draft202012Validator`.
 - The HTML report and the Pages landing are redesigned on one shared design system (`THEME_CSS`
   in `report.py`): paper-and-ink chrome, a serif display face and monospace data from system
   fonts only, and colour reserved for verdicts. Light and dark palettes are chosen separately,

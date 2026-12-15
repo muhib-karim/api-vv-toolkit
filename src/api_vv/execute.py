@@ -9,13 +9,14 @@ import os
 import re
 import secrets
 import time
+from collections.abc import Sequence
 from typing import Any
 from urllib.parse import quote
 
 import httpx
-from jsonschema import Draft202012Validator, FormatChecker
 
-from api_vv.generate import case_problems, trace_case
+from api_vv._accel import fast_has_unresolved_refs, fast_schema_errors, fast_validate_schema_batch
+from api_vv.generate import case_problems, trace_cases
 from api_vv.io import check_base_url, plan_digest, scalar, unsafe_path
 from api_vv.models import (
     Case,
@@ -44,30 +45,19 @@ def new_invalid_credential() -> str:
 
 def validate_plan(plan: Plan) -> None:
     validate_requirements(plan.requirements, plan.spec)
-
-    def no_refs(value: Any) -> None:
-        if isinstance(value, dict):
-            if any(key in value for key in ("$ref", "$dynamicRef", "$recursiveRef", "$id")):
-                raise ValueError("plan schemas must be resolved locally before execution")
-            for child in value.values():
-                no_refs(child)
-        elif isinstance(value, list):
-            for child in value:
-                no_refs(child)
-
-    no_refs(plan.spec.model_dump(by_alias=True))
+    if fast_has_unresolved_refs(plan.spec.model_dump(by_alias=True)):
+        raise ValueError("plan schemas must be resolved locally before execution")
     # Plans are hand-edited, so re-check what the parser already enforced.
     for op in plan.spec.operations.values():
         if unsafe_path(op.path):
             raise ValueError(f"unsafe operation path: {op.path}")
-    for case in plan.cases:
+    expected_links = trace_cases(plan.cases, plan.requirements)
+    for case, expected_ids in zip(plan.cases, expected_links, strict=True):
         if case.enabled:
             problems = case_problems(case, plan.spec)
             if problems:
                 raise ValueError(f"{case.id}: {'; '.join(problems)}")
-        traced = case.model_copy(deep=True)
-        trace_case(traced, plan.requirements)
-        if traced.requirement_ids != sorted(case.requirement_ids):
+        if expected_ids != sorted(case.requirement_ids):
             raise ValueError(f"{case.id}: trace links disagree with requirement coverage selectors")
 
 
@@ -78,10 +68,12 @@ def response_key(status: int, op: Operation) -> str | None:
 
 
 def schema_errors(value: Any, schema: Schema, label: str) -> list[str]:
-    return [
-        f"{label} schema: /{'/'.join(map(str, error.absolute_path))} [{error.validator}]"
-        for error in Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(value)
-    ]
+    return fast_schema_errors(value, schema, label)
+
+
+def validate_batch(values: Sequence[Any], schema: Schema, label: str = "body") -> list[list[str]]:
+    """Validate a batch of response bodies against one schema (Rayon-parallel in Rust)."""
+    return fast_validate_schema_batch(values, schema, label)
 
 
 def header_value(value: str, schema: Schema) -> Any:
@@ -252,8 +244,16 @@ async def execute(
     invalid_credential = new_invalid_credential()
     semaphore = asyncio.Semaphore(config.concurrency)
     requirements = {item.id: item for item in plan.requirements.requirements}
+    limits = httpx.Limits(
+        max_connections=max(config.concurrency * 2, 20),
+        max_keepalive_connections=config.concurrency,
+    )
     async with httpx.AsyncClient(
-        timeout=config.timeout_seconds, transport=transport, follow_redirects=False, trust_env=False
+        timeout=config.timeout_seconds,
+        limits=limits,
+        transport=transport,
+        follow_redirects=False,
+        trust_env=False,
     ) as client:
 
         async def run_case(case: Case) -> Result:

@@ -5,18 +5,21 @@ from __future__ import annotations
 import csv
 import html
 import io
+import re
 import xml.etree.ElementTree as ET
+from collections import Counter
+from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 from urllib.parse import quote
 
-from jinja2 import Environment
+from jinja2 import Environment, Template
 from pydantic import Field
 
 from api_vv import __version__
+from api_vv._accel import fast_build_traceability_matrix
 from api_vv.execute import validate_plan
-from api_vv.generate import matches
-from api_vv.io import plan_digest
+from api_vv.io import atomic_write_text, plan_digest
 from api_vv.models import Case, Config, Model, Plan, Requirement, Result, Run
 
 Status = Literal["verified", "failed", "not covered", "partially covered"]
@@ -45,47 +48,57 @@ def matrix(plan: Plan, run: Run | None = None) -> Matrix:
     if run is not None and run.plan_digest != plan_digest(plan):
         raise ValueError("results belong to a different plan; execute the edited plan again")
     results = {result.case_id: result for result in run.results} if run else {}
-    if results.keys() - {case.id for case in plan.cases}:
+    case_by_id = {case.id: case for case in plan.cases}
+    if results.keys() - case_by_id.keys():
         raise ValueError("results contain unknown case ids")
-    rows: list[Row] = []
-    for requirement in plan.requirements.requirements:
-        cases = [case for case in plan.cases if requirement.id in case.requirement_ids]
-        verdicts = {
-            case.id: results[case.id].verdict if case.id in results else "not run" for case in cases
-        }
-        passed = [case for case in cases if verdicts[case.id] == "passed"]
-        covered = all(
-            any(
-                matches(case, cover.operation_id, [response], [check] if check else [])
-                for case in passed
-            )
-            for cover in requirement.covers
-            for response in cover.responses
-            for check in (cover.checks or [""])
-        )
-        status: Status
-        if "failed" in verdicts.values():
-            status = "failed"
-        elif not passed:
-            status = "not covered"
-        elif covered and all(verdicts[case.id] == "passed" for case in cases if case.enabled):
-            # Disabled review cases never run; coverage alone decides once nothing enabled is open.
-            status = "verified"
-        else:
-            status = "partially covered"
-        rows.append(Row(requirement=requirement, status=status, cases=cases, verdicts=verdicts))
-    mapped_ops = {
-        cover.operation_id
-        for requirement in plan.requirements.requirements
-        for cover in requirement.covers
+    req_by_id = {req.id: req for req in plan.requirements.requirements}
+    payload = {
+        "operations": list(plan.spec.operations.keys()),
+        "requirements": [
+            {
+                "id": req.id,
+                "verification_method": req.verification_method,
+                "covers": [
+                    {
+                        "operation_id": cover.operation_id,
+                        "responses": cover.responses,
+                        "checks": cover.checks,
+                    }
+                    for cover in req.covers
+                ],
+            }
+            for req in plan.requirements.requirements
+        ],
+        "cases": [
+            {
+                "id": c.id,
+                "operation_id": c.operation_id,
+                "expected_status": c.expected_status,
+                "enabled": c.enabled,
+                "checks": c.checks,
+                "requirement_ids": c.requirement_ids,
+            }
+            for c in plan.cases
+        ],
+        "verdicts": {cid: res.verdict for cid, res in results.items()},
     }
+    computed = fast_build_traceability_matrix(payload)
+    rows = [
+        Row(
+            requirement=req_by_id[row_data["requirement_id"]],
+            status=cast(Status, row_data["status"]),
+            cases=[case_by_id[cid] for cid in row_data["case_ids"]],
+            verdicts={cid: v for cid, v in row_data["verdicts"]},
+        )
+        for row_data in computed["rows"]
+    ]
     return Matrix(
         rows=rows,
-        untraced_tests=[case.id for case in plan.cases if not case.requirement_ids],
-        operations_without_requirements=sorted(plan.spec.operations.keys() - mapped_ops),
+        untraced_tests=computed["untraced_tests"],
+        operations_without_requirements=computed["operations_without_requirements"],
         results=results,
         title=plan.spec.title,
-        cases={case.id: case for case in plan.cases},
+        cases=case_by_id,
         endpoints={op.id: f"{op.method} {op.path}" for op in plan.spec.operations.values()},
     )
 
@@ -585,6 +598,13 @@ evidence, never from the mere presence of a generated test.</p>
 STATUSES = ("verified", "failed", "partially covered", "not covered")
 
 
+@lru_cache(maxsize=1)
+def _html_template() -> Template:
+    return Environment(autoescape=True, trim_blocks=True, lstrip_blocks=True).from_string(
+        HTML_TEMPLATE
+    )
+
+
 def html_report(
     data: Matrix,
     *,
@@ -597,28 +617,25 @@ def html_report(
     ``gate`` (failing requirement ids) adds the gate verdict. ``home_url`` adds a link back to a
     page that embeds this report, as the Pages build does; without it the page links nowhere.
     """
-    counts = {status: sum(row.status == status for row in data.rows) for status in STATUSES}
-    return (
-        Environment(autoescape=True, trim_blocks=True, lstrip_blocks=True)
-        .from_string(HTML_TEMPLATE)
-        .render(
-            data=data,
-            matrix_only=matrix_only,
-            gate=gate,
-            home_url=home_url,
-            icons=ICONS,
-            mark=MARK,
-            favicon=FAVICON,
-            css=THEME_CSS + REPORT_CSS,
-            statuses=STATUSES,
-            counts=counts,
-            # Disabled review cases are recorded as skipped results; they were not run.
-            executed=sum(result.verdict != "skipped" for result in data.results.values()),
-            # Counted from the rows, so a hand-built Matrix without ``cases`` still adds up.
-            traced=len({case.id for row in data.rows for case in row.cases}),
-            all_verified=bool(data.rows) and all(row.status == "verified" for row in data.rows),
-            version=__version__,
-        )
+    status_counter: Counter[str] = Counter(row.status for row in data.rows)
+    counts = {status: status_counter[status] for status in STATUSES}
+    return _html_template().render(
+        data=data,
+        matrix_only=matrix_only,
+        gate=gate,
+        home_url=home_url,
+        icons=ICONS,
+        mark=MARK,
+        favicon=FAVICON,
+        css=THEME_CSS + REPORT_CSS,
+        statuses=STATUSES,
+        counts=counts,
+        # Disabled review cases are recorded as skipped results; they were not run.
+        executed=sum(result.verdict != "skipped" for result in data.results.values()),
+        # Counted from the rows, so a hand-built Matrix without ``cases`` still adds up.
+        traced=len({case.id for row in data.rows for case in row.cases}),
+        all_verified=bool(data.rows) and all(row.status == "verified" for row in data.rows),
+        version=__version__,
     )
 
 
@@ -685,18 +702,11 @@ def csv_report(data: Matrix) -> str:
 
 # Everything outside the XML 1.0 ``Char`` production. ElementTree writes such characters
 # verbatim, and one of them (an error path repeating a response key) makes the file unparseable.
-def _is_valid_xml_char(ch: str) -> bool:
-    code = ord(ch)
-    return (
-        code in (0x9, 0xA, 0xD)
-        or 0x20 <= code <= 0xD7FF
-        or 0xE000 <= code <= 0xFFFD
-        or 0x10000 <= code <= 0x10FFFF
-    )
+_XML_ILLEGAL_RE = re.compile(r"[^\x09\x0A\x0D\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]")
 
 
 def _strip_xml_illegal(text: str) -> str:
-    return "".join(ch if _is_valid_xml_char(ch) else "\ufffd" for ch in text)
+    return _XML_ILLEGAL_RE.sub("\ufffd", text)
 
 
 def junit(plan: Plan, data: Matrix, config: Config) -> str:
@@ -752,5 +762,5 @@ def write_reports(plan: Plan, run: Run, directory: str | Path, config: Config) -
         "junit.xml": junit(plan, data, config),
     }
     for name, content in formats.items():
-        (target / name).write_text(content, encoding="utf-8")
+        atomic_write_text(target / name, content)
     return data

@@ -588,6 +588,58 @@ the Pages preview) and a Docker smoke test. Every action is pinned to a commit.
 [CodeQL](.github/workflows/codeql.yml) and the [Action dogfood](.github/workflows/action.yml)
 run alongside, and Dependabot keeps pip, Actions and Docker dependencies current.
 
+## Native Rust accelerator (`vv_fast`)
+
+An optional PyO3/maturin Rust accelerator crate lives in [`rust/vv_fast/`](rust/vv_fast/) and is
+wired transparently through [`src/api_vv/_accel.py`](src/api_vv/_accel.py) with a 100% parity
+pure-Python fallback (force pure Python at any time with `API_VV_PURE_PYTHON=1`).
+
+Accelerated subsystems:
+- **OpenAPI 3.0 / 3.1 `$ref` DAG resolver & cycle detector** (`resolve_refs_py`, `resolve_refs_json`)
+  with memoized JSON Pointer resolution, RFC 6901 `~0`/`~1` unescaping, percent decoding, and OAS 3.1 sibling merging.
+- **JSON-Schema Draft 2020-12 contract validator** (`validate_schema_py`, `validate_schema_batch_py`,
+  `validate_schema_batch_json`) preserving exact `jsonschema` keyword-order error output and
+  parallelizing batch body validation across CPU cores with Rayon (automatically delegating `format`
+  checkers and exotic keywords to a cached `Draft202012Validator`).
+- **O(1) requirements-to-endpoint traceability matrix & gap analyzer** (`build_traceability_matrix_native`,
+  `trace_cases_batch_native`) replacing O(R × C) and O(C × R × K) linear scans with inverted hash indexes.
+- **Structural JSON response-body differ** (`diff_py_bodies`, `diff_py_bodies_batch`, `diff_json_bodies_batch`)
+  producing deterministic JSON Pointer paths without intermediate serialization of unchanged subtrees.
+
+### Build & benchmark
+
+```bash
+pip install maturin
+maturin build --release -m rust/vv_fast/Cargo.toml
+pip install rust/vv_fast/target/wheels/vv_fast-*.whl
+python benchmarks/bench_rust_accel.py
+```
+
+Measured on 8 vCPU Linux (Python 3.13, `rustc 1.100.1`, median of 5 runs via
+[`benchmarks/bench_rust_accel.py`](benchmarks/bench_rust_accel.py), parity-asserted on every row):
+
+| Workload | Before (Python) | After (`vv_fast` Rust) | Speedup |
+|---|---:|---:|---:|
+| JSON-Schema 2020-12 validate (5,000 raw HTTP JSON) | 467.26 ms | 5.82 ms | **80.3x** |
+| Case-to-req trace (500 reqs × 5,000 cases, vs O(C×R×K)) | 471.19 ms | 7.61 ms | **61.9x** |
+| JSON-Schema 2020-12 validate (5,000 Python dicts) | 462.43 ms | 13.38 ms | **34.5x** |
+| Traceability matrix (500 reqs × 5,000 cases, vs O(R×C)) | 188.55 ms | 14.62 ms | **12.9x** |
+| Structural JSON body diff (2,500 raw JSON pairs) | 135.60 ms | 10.56 ms | **12.8x** |
+| OpenAPI `$ref` DAG resolve (150 ops, raw JSON) | 10.64 ms | 3.12 ms | **3.4x** |
+| Structural JSON body diff (2,500 Python dict pairs) | 106.34 ms | 41.09 ms | **2.6x** |
+| OpenAPI `$ref` DAG resolve (150 ops, Python dict) | 7.94 ms | 3.44 ms | **2.3x** |
+
+### Reliability & architectural hardening
+
+- **Atomic file writes (`atomic_write_text`)**: `write_data` and `write_reports` write to a
+  same-directory temporary file, `fsync`, and swap via `os.replace`, preventing half-written
+  plans, runs, or reports on crash/interrupt.
+- **Connection pooling & bounded concurrency**: `execute()` and `propose()` configure explicit
+  `httpx.Limits` sized to `config.concurrency` with keep-alive pooling.
+- **Zero-reparse caches**: Jinja2 HTML report template compiled once (`@lru_cache`), XML control
+  character stripping uses precompiled regex, and `Draft202012Validator` instances are LRU-cached
+  preserving schema key insertion order.
+
 ## Project structure
 
 ```text
@@ -613,7 +665,7 @@ docs/               banner, screenshots, sample report, CSV matrix and guardrail
 
 ## Tech stack
 
-- **Language:** Python
+- **Languages:** Python (core & 100% parity fallback), Rust (optional `vv_fast` PyO3/Rayon accelerator)
 - **Frameworks and tools:** Pydantic, httpx, pytest, Ruff, mypy, Uvicorn, Docker
 - **CI:** GitHub Actions
 

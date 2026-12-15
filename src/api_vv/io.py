@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -48,12 +50,27 @@ def scalar(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def write_data(path: str | Path, model: BaseModel) -> None:
+def atomic_write_text(path: str | Path, content: str) -> None:
+    """Write text via sibling temp file + fsync + atomic replace."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp_path, target)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def write_data(path: str | Path, model: BaseModel) -> None:
+    atomic_write_text(
+        path,
         yaml.safe_dump(model.model_dump(mode="json", by_alias=True), sort_keys=False),
-        encoding="utf-8",
     )
 
 

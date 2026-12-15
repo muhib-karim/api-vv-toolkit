@@ -9,8 +9,7 @@ import re
 import string
 from typing import Any
 
-from jsonschema import Draft202012Validator, FormatChecker
-
+from api_vv._accel import fast_is_valid
 from api_vv.models import Schema
 
 # CPython's own regex parser; stdlib, but private and unstubbed, hence the dynamic import.
@@ -134,7 +133,7 @@ def regex_example(pattern: str, rng: random.Random | None = None) -> str | None:
 
 
 def is_valid(value: Any, schema: Schema) -> bool:
-    return Draft202012Validator(schema, format_checker=FormatChecker()).is_valid(value)
+    return fast_is_valid(value, schema)
 
 
 def _size(schema: dict[str, Any], key: str, default: int, limit: int) -> int:
