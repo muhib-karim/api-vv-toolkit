@@ -28,6 +28,10 @@
   <a href="https://muhib-karim.github.io/api-vv-toolkit/"><img src="https://img.shields.io/badge/live%20sample%20run-GitHub%20Pages-brightgreen.svg" alt="Live sample run"></a>
   <a href="#measured-results-the-llm-gate-against-live-models"><img src="https://img.shields.io/badge/results-measured%20live-blue.svg" alt="Measured results"></a>
   <a href="CITATION.cff"><img src="https://img.shields.io/badge/cite-CITATION.cff-informational.svg" alt="Cite"></a>
+  <a href="https://github.com/muhib-karim/api-vv-toolkit/releases"><img src="https://img.shields.io/github/downloads/muhib-karim/api-vv-toolkit/total?style=for-the-badge&color=22C55E&label=Total%20Downloads" alt="Total Downloads"></a>
+  <a href="https://github.com/muhib-karim/api-vv-toolkit/stargazers"><img src="https://img.shields.io/github/stars/muhib-karim/api-vv-toolkit?style=for-the-badge&color=FBBF24&label=Stars" alt="GitHub Stars"></a>
+  <a href="https://github.com/muhib-karim/api-vv-toolkit/network/members"><img src="https://img.shields.io/github/forks/muhib-karim/api-vv-toolkit?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
+  <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
 </p>
 
 # api-vv-toolkit
@@ -700,3 +704,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CHANGELO
 [OpenAPI Specification](https://spec.openapis.org/oas/latest.html) defines the input format.
 
 Released under the [MIT License](LICENSE).
+
+## Support
+
+<p align="center">
+  If <strong>api-vv-toolkit</strong> saves you time, consider supporting ongoing development:
+</p>
+<p align="center">
+  <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48">
+  </a>
+</p>
