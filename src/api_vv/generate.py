@@ -79,8 +79,11 @@ def sample(schema: Schema) -> Any:
         for candidate in candidates:
             if candidate is not None and valid(candidate, schema):
                 return candidate
-    length = max(schema.get("minLength", 1), 1)
-    length = min(length, schema.get("maxLength", length))
+    raw_min = schema.get("minLength", 1)
+    length: int = max(int(raw_min) if raw_min is not None else 1, 1)
+    raw_max = schema.get("maxLength")
+    if raw_max is not None:
+        length = min(length, int(raw_max))
     if length > 10000:
         raise ValueError("schema synthesis limit: minLength exceeds 10000; supply an example")
     return "x" * length
