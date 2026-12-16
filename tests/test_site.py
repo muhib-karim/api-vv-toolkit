@@ -109,16 +109,21 @@ def test_landing_is_static_self_hosted_and_every_local_link_resolves(
     assert body.count("<h1") == 1 and "<main>" in body and "<footer" in body
     assert '<a class="skip" href="#run">' in body and 'id="run" tabindex="-1"' in body
     assert '<nav class="nav" aria-label="Sections">' in body
-    assert body.count('role="region"') == 2 == body.count('tabindex="0"')
+    assert body.count('role="region"') == 3 == body.count('tabindex="0"')
+    assert 'id="rtm"' in body and "OpenAPI RTM proof table" in body
+    assert "https://muhibkarim.me/" in body and "https://buymeacoffee.com/muhib.karim" in body
     # In-page anchors hit an id; local files exist; report fragments are rows of the report.
     ids = set(re.findall(r' id="([^"]+)"', body))
     report = (site / "report.html").read_text(encoding="utf-8")
     report_ids = set(re.findall(r' id="([^"]+)"', report))
     hrefs = re.findall(r'href="([^"]*)"', body)
+    allowed_external = {"https://muhibkarim.me/", "https://buymeacoffee.com/muhib.karim"}
     for href in hrefs:
         if href.startswith("#"):
             assert href[1:] in ids, href
-        elif not href.startswith("https://github.com/muhib-karim/api-vv-toolkit"):
+        elif href not in allowed_external and not href.startswith(
+            "https://github.com/muhib-karim/api-vv-toolkit"
+        ):
             name, _, fragment = href.partition("#")
             assert (site / name).is_file(), href
             assert not fragment or (name == "report.html" and fragment in report_ids), href

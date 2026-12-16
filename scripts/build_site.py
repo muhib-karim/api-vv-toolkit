@@ -26,7 +26,16 @@ from api_vv.cli import load_config
 from api_vv.diff import Change, diff_specs
 from api_vv.io import read_data
 from api_vv.models import Plan, Run
-from api_vv.report import FAVICON, ICONS, MARK, THEME_CSS, gate_failures, html_report, matrix
+from api_vv.report import (
+    FAVICON,
+    ICONS,
+    MARK,
+    THEME_CSS,
+    Matrix,
+    gate_failures,
+    html_report,
+    matrix,
+)
 from api_vv.spec import parse_spec
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,101 +55,129 @@ DESCRIPTION = (
 )
 OG_ALT = "api-vv-toolkit: Requirements in. Verdicts out. Every test traced."
 
-# Landing-only rules; tokens and shared components come from ``api_vv.report.THEME_CSS``.
+# Landing-only rules aligned with DESIGN.md; base icons and verdict tags come from THEME_CSS.
 SITE_CSS = """
+:root{--paper:#f6f4ee;--surface:#fffdf8;--sunken:#ece8de;--ink:#171513;--ink-2:#544e47;
+--rule:#d6d0c4;--edge:#877f74;--frame:#171513;--link:#29409e;--pass:#146c3b;
+--pass-bg:#e3f0e6;--fail:#a4161a;--fail-bg:#fae6e4;--warn:#7a4a00;--warn-bg:#faedd4;
+--idle:#4b4640;--idle-bg:#ebe7de;--code-bg:#171513;--code-rule:#2f2b26}
+@media (prefers-color-scheme: dark){:root{--paper:#12110f;--surface:#1a1815;--sunken:#0c0b09;
+--ink:#f0ebe1;--ink-2:#b5aca0;--rule:#312c26;--edge:#847b71;--frame:#847b71;--link:#9cb0ff;
+--pass:#7fdca0;--pass-bg:#112d1d;--fail:#ff9f97;--fail-bg:#3b1615;--warn:#f3c56b;
+--warn-bg:#36280e;--idle:#b9b0a5;--idle-bg:#26221d;--code-bg:#0c0b09;--code-rule:#2a2520}}
 main{counter-reset:sec}
-.hero{padding-block:clamp(2.5rem,7vw,5rem) clamp(3rem,7vw,5rem)}
-.hero-in{display:grid;align-items:center;gap:clamp(2.25rem,5vw,3rem)}
+.paper::before{display:none}
+.bar{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--paper)}
+.btn{border:1px solid var(--frame);border-radius:4px;font-weight:600}
+.btn:hover{box-shadow:none;transform:none;border-color:var(--link);background:var(--sunken)}
+.btn.primary:hover{background:var(--ink-2);border-color:var(--ink-2)}
+.hero{padding-block:clamp(2.25rem,5.5vw,4rem) clamp(2.5rem,5.5vw,4rem)}
+.hero-in{display:grid;align-items:start;gap:2rem 3rem}
 .hero-in>*{min-width:0}
-.hero h1{margin-block:1rem 1.25rem;font-size:clamp(2.5rem,1.2rem + 5.4vw,4.25rem);
-line-height:1.02;letter-spacing:-.03em}
+.hero h1{margin-block:.75rem 1.15rem;font-size:clamp(2.35rem,1.2rem + 4.8vw,3.75rem);
+line-height:1.04;letter-spacing:-.025em}
 .hero h1 span{display:block}
-.hero h1 em{background:linear-gradient(currentColor,currentColor) 0 96%/100% .045em no-repeat}
-.lede{max-width:34rem;color:var(--ink-2);font-size:clamp(1.0625rem,1rem + .3vw,1.1875rem)}
-.cta{display:flex;flex-wrap:wrap;gap:.75rem;max-width:38rem;margin-top:1.75rem}
-.cta .btn{flex:1 1 auto}
-.sheet{display:grid;gap:1.1rem;padding:1.25rem;border:1.5px solid var(--frame);
-border-radius:.6rem;background:var(--surface);box-shadow:.4rem .4rem 0 var(--rule)}
-.sheet-head{display:grid;gap:.45rem;padding-bottom:1rem;border-bottom:1px dashed var(--edge)}
-.sheet h2{font-size:1.375rem;line-height:1.2}
+.hero h1 em{font-style:italic;text-decoration:underline;text-decoration-thickness:1.5px;
+text-underline-offset:.14em}
+.lede{max-width:35rem;color:var(--ink-2);font-size:clamp(1rem,.95rem + .25vw,1.125rem)}
+.cta{display:flex;flex-wrap:wrap;gap:.75rem;max-width:38rem;margin-top:1.5rem}
+.cta .btn{flex:0 1 auto}
+.sheet{display:grid;gap:1rem;padding:1.25rem;border:1px solid var(--frame);
+border-radius:6px;background:var(--surface);box-shadow:none}
+.sheet-head{display:grid;gap:.4rem;padding-bottom:.9rem;border-bottom:1px solid var(--rule)}
+.sheet h2{font-size:1.35rem;line-height:1.2}
 .provenance{color:var(--ink-2);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere}
 .prov-links{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;font-size:.8125rem}
 .sheet .strip{--cols:6;--gap:.25rem;margin-top:.5rem}
-.sheet .tally{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sheet .tally{grid-template-columns:repeat(2,minmax(0,1fr));border-radius:4px}
+.gate{border:1px solid currentColor;border-radius:4px;font-weight:600}
 .sec{border-top:1px solid var(--rule)}
-.sec-in{display:grid;gap:1.5rem 3rem;padding-block:clamp(2.5rem,6vw,4rem)}
+.sec-in{display:grid;gap:1.5rem 2.75rem;padding-block:clamp(2.25rem,5vw,3.5rem)}
 .sec-in>*{min-width:0}
-.sec-head h2{font-size:clamp(1.5rem,1.25rem + 1vw,2rem);line-height:1.15}
-.sec-head h2::before{display:block;margin-bottom:.6rem;color:var(--ink-2);
-font:600 .75rem/1.3 var(--mono);letter-spacing:.08em;counter-increment:sec;
+.sec-head h2{font-size:clamp(1.4rem,1.2rem + .9vw,1.875rem);line-height:1.15}
+.sec-head h2::before{display:block;margin-bottom:.5rem;color:var(--ink-2);
+font:600 .75rem/1.3 var(--mono);letter-spacing:.04em;counter-increment:sec;
 content:counter(sec,decimal-leading-zero);content:counter(sec,decimal-leading-zero) / ""}
-.sec-head p{margin-top:.75rem;color:var(--ink-2)}
+.sec-head p{margin-top:.65rem;color:var(--ink-2);font-size:.9375rem}
 .sec-body{display:grid;gap:1rem}
 .sec-body>*{min-width:0}
 .defects{display:grid;gap:1rem;padding:0;list-style:none}
-.defect{display:grid;align-content:start;gap:.65rem;padding:1.1rem 1.25rem;
-border:1px solid var(--rule);border-left:4px solid var(--edge);border-radius:.5rem;
+.defect{display:grid;align-content:start;gap:.6rem;padding:1rem 1.15rem;
+border:1px solid var(--rule);border-left:3px solid var(--edge);border-radius:4px;
 background:var(--surface)}
 .defect[data-status="failed"]{border-left-color:var(--fail)}
-.defect-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-gap:.5rem}
+.defect-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem}
 .req{display:inline-flex;align-items:center;gap:.35rem;min-height:1.75rem;
-font:650 1rem/1.3 var(--mono)}
-.defect-text{font-family:var(--serif);font-size:1.25rem;line-height:1.3;
-overflow-wrap:anywhere}
-.why{display:grid;gap:.3rem;padding:.6rem .75rem;border-radius:.35rem;background:var(--sunken)}
+font:600 .95rem/1.3 var(--mono)}
+.defect-text{font-family:var(--serif);font-size:1.15rem;line-height:1.35;overflow-wrap:anywhere}
+.why{display:grid;gap:.25rem;padding:.55rem .75rem;border:1px solid var(--rule);
+border-radius:4px;background:var(--sunken)}
 .why code{font-size:.8125rem;line-height:1.5}
-.term{overflow:hidden;border:1px solid var(--code-rule);border-radius:.6rem;
+.term{overflow:hidden;border:1px solid var(--code-rule);border-radius:6px;
 background:var(--code-bg);color:var(--code-fg)}
 .term figcaption{display:flex;align-items:center;justify-content:space-between;gap:1rem;
-min-height:2.5rem;padding:.3rem 1rem;border-bottom:1px solid var(--code-rule);
-color:var(--code-dim);font:500 .75rem/1.3 var(--mono);letter-spacing:.04em}
+min-height:2.4rem;padding:.25rem 1rem;border-bottom:1px solid var(--code-rule);
+color:var(--code-dim);font:500 .75rem/1.3 var(--mono)}
 .term a{color:var(--code-fg)}
 .term :focus-visible{outline-color:var(--code-fg)}
-.term pre{margin:0;padding:.9rem 1rem;overflow-x:auto;font-size:.8125rem;line-height:1.7}
+.term pre{margin:0;padding:.85rem 1rem;overflow-x:auto;font-size:.8125rem;line-height:1.65}
 .term pre:focus-visible{outline-offset:-3px}
 .term code{font-size:1em;overflow-wrap:normal}
 .term .k{color:var(--code-dim)}
 .log{counter-reset:ln;white-space:pre-wrap}
 .log code{overflow-wrap:anywhere}
-.ln{display:block;position:relative;min-height:1.7em;padding-left:2.4rem}
+.ln{display:block;position:relative;min-height:1.65em;padding-left:2.4rem}
 .ln::before{position:absolute;left:0;width:1.4rem;color:var(--code-dim);font-weight:400;
-text-align:right;
-counter-increment:ln;content:counter(ln);content:counter(ln) / ""}
-.ln.fail{color:var(--code-fail);font-weight:700}
-.ln.pass{color:var(--code-pass);font-weight:700}
-.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:.5rem;
-background:var(--surface)}
+text-align:right;counter-increment:ln;content:counter(ln);content:counter(ln) / ""}
+.ln.fail{color:var(--code-fail);font-weight:600}
+.ln.pass{color:var(--code-pass);font-weight:600}
+.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:6px;background:var(--surface)}
 .scroll:focus-visible{outline-offset:2px}
-.drift{width:100%;border-collapse:collapse;font-size:.875rem}
-.drift th,.drift td{padding:.6rem .85rem;border-bottom:1px solid var(--rule);text-align:left;
-vertical-align:top}
-.drift thead th{background:var(--sunken);color:var(--ink-2);font:600 .75rem/1.3 var(--mono);
-letter-spacing:.06em;text-transform:uppercase}
-.drift tbody tr:last-child>*{border-bottom:0}
+.rtm,.drift{width:100%;border-collapse:collapse;font-size:.875rem}
+.rtm caption{padding:.65rem .85rem;background:var(--surface);
+color:var(--ink-2);font-size:.8125rem;text-align:left;caption-side:top;
+position:sticky;left:0;max-width:calc(100vw - 2rem - 2px);white-space:normal}
+.rtm th,.rtm td,.drift th,.drift td{padding:.65rem .85rem;border-bottom:1px solid var(--rule);
+text-align:left;vertical-align:top}
+.rtm thead th{border-top:1px solid var(--rule)}
+.rtm thead th,.drift thead th{background:var(--sunken);color:var(--ink-2);
+font:600 .75rem/1.3 var(--mono)}
+.rtm tbody tr:last-child>*,.drift tbody tr:last-child>*{border-bottom:0}
+.rtm tbody th[scope="row"]{font-weight:400;min-width:14rem}
+.rtm-id{display:inline-block;font:600 .8125rem/1.3 var(--mono);margin-bottom:.2rem}
+.rtm-text{display:block;color:var(--ink);font-size:.875rem;line-height:1.4;max-width:38ch}
+.rtm-ep{display:block;font:500 .75rem/1.45 var(--mono);color:var(--ink-2);white-space:nowrap}
+.rtm-cases{font:500 .75rem/1.5 var(--mono);color:var(--ink-2);min-width:11rem}
+.rtm-cases strong{color:var(--ink);font-weight:600}
+.rtm tbody td:first-child,.rtm tbody th:first-child{border-left:3px solid var(--spine,transparent)}
+.rtm tr[data-status="verified"]{--spine:var(--pass)}
+.rtm tr[data-status="failed"]{--spine:var(--fail)}
+.rtm tr[data-status="partially covered"]{--spine:var(--warn)}
+.rtm tr[data-status="not covered"]{--spine:var(--edge)}
 .drift th:first-child{width:1%}
 .drift td{overflow-wrap:anywhere}
 .files{display:grid;gap:.75rem;padding:0;list-style:none}
 .file{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
-gap:.1rem .9rem;height:100%;padding:.85rem 1rem;border:1px solid var(--rule);
-border-radius:.5rem;background:var(--surface);color:var(--ink);text-decoration:none}
-.ext{display:grid;grid-row:span 2;place-items:center;width:2.9rem;height:2.9rem;
-border:1.5px solid var(--frame);border-radius:.35rem;font:700 .6875rem/1 var(--mono);
-letter-spacing:.04em;text-transform:uppercase}
-.file-label{font-weight:650;line-height:1.3}
+gap:.1rem .9rem;height:100%;padding:.8rem 1rem;border:1px solid var(--rule);
+border-radius:4px;background:var(--surface);color:var(--ink);text-decoration:none;
+transition:border-color 150ms ease-out,background-color 150ms ease-out}
+.ext{display:grid;grid-row:span 2;place-items:center;width:2.75rem;height:2.75rem;
+border:1px solid var(--frame);border-radius:4px;font:600 .6875rem/1 var(--mono);
+text-transform:uppercase}
+.file-label{font-weight:600;line-height:1.3}
 .file code{grid-column:2;color:var(--ink-2)}
-.file .i{grid-area:1/3/span 2;width:1.1rem;height:1.1rem;color:var(--ink-2)}
-.file:hover{border-color:var(--frame);box-shadow:3px 3px 0 var(--rule);
-transform:translate(-2px,-2px)}
+.file .i{grid-area:1/3/span 2;width:1rem;height:1rem;color:var(--ink-2)}
+.file:hover{border-color:var(--frame);background:var(--sunken);box-shadow:none;transform:none}
+.foot-links{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;align-items:center}
 @media (min-width: 40rem){
 .defects{grid-template-columns:repeat(auto-fit,minmax(17rem,1fr))}
 .files{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (min-width: 64rem){
 .hero-in{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}
-.hero h1{font-size:clamp(3rem,5.8vw,4.25rem)}
-.sec-in{grid-template-columns:minmax(0,16rem) minmax(0,1fr)}
-.sec-head{position:sticky;top:5.5rem;align-self:start}
+.hero h1{font-size:clamp(2.75rem,5vw,3.75rem)}
+.sec-in{grid-template-columns:minmax(0,15.5rem) minmax(0,1fr)}
+.sec-head{position:sticky;top:5rem;align-self:start}
 }
 @media (min-width: 72rem){
 .drift td:nth-child(2),.drift td:nth-child(3){white-space:nowrap}
@@ -150,26 +187,12 @@ transform:translate(-2px,-2px)}
 .drift thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .drift tr{padding:.75rem .9rem;border-bottom:1px solid var(--rule)}
 .drift tbody tr:last-child{border-bottom:0}
-.drift td{padding:.12rem 0;border:0}
+.drift td{padding:.15rem 0;border:0}
 .drift td:nth-child(-n+2){display:inline-block;padding:0 .6rem .35rem 0;vertical-align:middle}
 }
 @media (prefers-reduced-motion: no-preference){
-@keyframes draw{from{background-size:0 .045em}}
-@keyframes rise{from{opacity:0;transform:translateY(.6rem)}}
-@keyframes tick{from{opacity:0;transform:scale(.7)}}
-@keyframes stamp{from{opacity:0;transform:scale(1.05)}}
-.hero-copy>*{animation:rise .6s cubic-bezier(.2,.7,.2,1) backwards}
-.hero-copy>:nth-child(2){animation-delay:.07s}
-.hero-copy>:nth-child(3){animation-delay:.14s}
-.hero-copy>:nth-child(4){animation-delay:.21s}
-.hero h1 em{animation:draw .7s .65s ease-out backwards}
-.sheet{animation:rise .7s .12s cubic-bezier(.2,.7,.2,1) backwards}
-.gate{animation:stamp .4s .35s cubic-bezier(.2,.7,.2,1) backwards}
-.cell{animation:tick .3s cubic-bezier(.2,.7,.2,1) backwards;
-animation-delay:calc(.45s + min(var(--i,0),30)*.035s)}
-.file{transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
-.file .i,.req .i{transition:transform .15s ease}
-.file:hover .i,.req:hover .i{transform:translateX(.2rem)}
+.btn,.file,.req{transition:background-color 150ms ease-out,border-color 150ms ease-out,
+color 150ms ease-out}
 }
 @media print{
 .term{border-color:#000;background:#fff;color:#000}
@@ -181,8 +204,8 @@ PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5f0">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14110f">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f4ee">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12110f">
 <meta name="description" content="{{ description }} Live sample run.">
 <title>api-vv-toolkit: live sample run</title>
 <link rel="canonical" href="{{ site_url }}">
@@ -215,6 +238,7 @@ PAGE = """<!doctype html>
 <span class="ver">v{{ version }}</span></a>
 <nav class="nav" aria-label="Sections"><ul>
 <li><a href="#run">Run</a></li>
+<li><a href="#rtm">RTM</a></li>
 <li><a href="#transcript">Transcript</a></li>
 <li><a href="#usage">Use it</a></li>
 <li><a href="#drift">Drift</a></li>
@@ -263,6 +287,33 @@ to its matrix row</h3>
 </dl>
 </section>
 </div></div>
+<section class="sec" id="rtm" aria-labelledby="rtm-h"><div class="wrap sec-in">
+<div class="sec-head"><h2 id="rtm-h">OpenAPI RTM proof table</h2>
+<p>Every requirement verified directly from executed HTTP verdicts against the OpenAPI 3.x
+contract, linked to its full evidence row in the matrix.</p></div>
+<div class="sec-body">
+<div class="scroll" role="region" aria-label="OpenAPI Requirements Traceability Matrix"
+ tabindex="0">
+<table class="rtm">
+<caption>{{ rows|length }} requirements traced across {{ total_cases }} linked requirement cases
+ ({{ total_executed }} executed tests total)</caption>
+<thead><tr><th scope="col">Requirement</th><th scope="col">Priority</th>
+<th scope="col">Endpoints</th><th scope="col">Status</th>
+<th scope="col">Evidence</th></tr></thead>
+<tbody>
+{%- for item in rtm_rows %}
+<tr data-status="{{ item.status }}">
+<th scope="row"><a class="rtm-id" href="report.html#{{ item.id|urlencode }}">{{ item.id }}</a>
+<span class="rtm-text">{{ item.text }}</span></th>
+<td><code>{{ item.priority }}</code></td>
+<td>{% for ep in item.endpoints %}<span class="rtm-ep">{{ ep }}</span>{% else %}
+<span class="rtm-ep">&mdash;</span>{% endfor %}</td>
+<td>{{ badge(item.status) }}</td>
+<td class="rtm-cases"><strong>{{ item.passed }}/{{ item.total }}</strong> passed{% if item.note %}
+<br>{{ item.note }}{% endif %}</td>
+</tr>
+{%- endfor %}
+</tbody></table></div></div></div></section>
 {% if caught %}<section class="sec" id="caught" aria-labelledby="caught-h">
 <div class="wrap sec-in">
 <div class="sec-head"><h2 id="caught-h">What the gate caught</h2>
@@ -326,7 +377,9 @@ Sample: the bundled breaking fixture ({{ breaking }} breaking,
 <footer class="foot"><div class="wrap foot-in">
 <p>api-vv-toolkit {{ version }} &middot; MIT &middot; <a href="{{ repo_url }}">GitHub</a>.
 The demo service and its defects are bundled test fixtures, not an audit of a real API.</p>
-<a href="#top">Back to top</a></div></footer>
+<p class="foot-links"><a href="https://muhibkarim.me/">muhibkarim.me</a> &middot;
+<a href="https://buymeacoffee.com/muhib.karim">Buy Me a Coffee</a> &middot;
+<a href="#top">Back to top</a></p></div></footer>
 </body></html>
 """
 
@@ -359,6 +412,44 @@ def transcript_lines(text: str) -> list[tuple[str, str]]:
     """Each transcript line with the verdict class its gate line carries, if any."""
     kinds = {"Gate: FAIL": "fail", "Gate: PASS": "pass"}
     return [(line, kinds.get(line[:10], "")) for line in text.strip().splitlines()]
+
+
+def rtm_summary(data: Matrix) -> list[dict[str, object]]:
+    """Summarize each requirement's traced endpoints, pass/fail tallies, and failure note."""
+    summary: list[dict[str, object]] = []
+    for row in data.rows:
+        endpoints = list(
+            dict.fromkeys(
+                data.endpoints.get(c.operation_id, c.operation_id)
+                for c in row.cases
+                if c.operation_id
+            )
+        )
+        if not endpoints:
+            endpoints = list(
+                dict.fromkeys(
+                    data.endpoints.get(cov.operation_id, cov.operation_id)
+                    for cov in row.requirement.covers
+                )
+            )
+        passed = sum(1 for c in row.cases if row.verdicts.get(c.id) == "passed")
+        failed_ids = [c.id for c in row.cases if row.verdicts.get(c.id) == "failed"]
+        note = ", ".join(failed_ids[:2])
+        if len(failed_ids) > 2:
+            note += f" (+{len(failed_ids) - 2})"
+        summary.append(
+            {
+                "id": row.requirement.id,
+                "priority": row.requirement.priority,
+                "text": row.requirement.text,
+                "status": row.status,
+                "endpoints": endpoints,
+                "passed": passed,
+                "total": len(row.cases),
+                "note": note,
+            }
+        )
+    return summary
 
 
 def build(run_dir: Path, site: Path) -> None:
@@ -427,6 +518,9 @@ def build(run_dir: Path, site: Path) -> None:
             failed=failed,
             caught=caught,
             rows=data.rows,
+            rtm_rows=rtm_summary(data),
+            total_cases=len({case.id for row in data.rows for case in row.cases}),
+            total_executed=len(verdicts),
             tally=tally,
             transcript=transcript_lines((run_dir / "cli-output.txt").read_text(encoding="utf-8")),
             drift=drift,

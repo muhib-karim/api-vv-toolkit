@@ -34,16 +34,6 @@ jobs:
       # Landing page + matrix + raw evidence, built from this run; nothing is committed by hand.
       - name: Assemble site
         run: python scripts/build_site.py runs/demo site
-      - name: Add project badges and supporter footer on Pages deploy
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          bar = '<!-- REPO_BADGES_BAR:START --><div class="repo-badges-bar" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin:14px auto 8px;width:100%"><a href="https://github.com/muhib-karim/api-vv-toolkit/releases" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/downloads/muhib-karim/api-vv-toolkit/total?style=for-the-badge&color=22C55E&label=Total%20Downloads" alt="Total Downloads" style="height:26px"></a><a href="https://github.com/muhib-karim/api-vv-toolkit/releases/latest" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/v/release/muhib-karim/api-vv-toolkit?style=for-the-badge&color=F6B13E&label=Release" alt="Latest Release" style="height:26px"></a><a href="https://github.com/muhib-karim/api-vv-toolkit/stargazers" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/stars/muhib-karim/api-vv-toolkit?style=for-the-badge&color=FBBF24&label=Stars" alt="GitHub Stars" style="height:26px"></a><a href="https://github.com/muhib-karim/api-vv-toolkit/network/members" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/forks/muhib-karim/api-vv-toolkit?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks" style="height:26px"></a><a href="https://github.com/muhib-karim/api-vv-toolkit/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/license/muhib-karim/api-vv-toolkit?style=for-the-badge&color=A78BFA&label=License" alt="License" style="height:26px"></a><a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee" style="height:26px"></a></div><!-- REPO_BADGES_BAR:END -->'
-          p = Path("site/index.html")
-          h = p.read_text(encoding="utf-8")
-          h = h.replace("</footer>", bar + "\n</footer>", 1)
-          p.write_text(h, encoding="utf-8")
-          PY
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
