@@ -20,7 +20,7 @@
   <a href="https://github.com/muhib-karim/api-vv-toolkit/actions/workflows/ci.yml"><img src="https://github.com/muhib-karim/api-vv-toolkit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/muhib-karim/api-vv-toolkit/actions/workflows/codeql.yml"><img src="https://github.com/muhib-karim/api-vv-toolkit/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
   <a href="https://github.com/muhib-karim/api-vv-toolkit/actions/workflows/action.yml"><img src="https://github.com/muhib-karim/api-vv-toolkit/actions/workflows/action.yml/badge.svg" alt="Action dogfood"></a>
-  <a href="https://github.com/muhib-karim/api-vv-toolkit/actions/workflows/ci.yml"><img src="docs/badge-coverage.svg)-brightgreen.svg" alt="Coverage 98%, CI gate at 85%"></a>
+  <a href="https://github.com/muhib-karim/api-vv-toolkit/actions/workflows/ci.yml"><img src="docs/badge-coverage.svg" alt="Coverage 98%, CI gate at 85%"></a>
   <a href="LICENSE"><img src="docs/badge-license.svg" alt="License: MIT"></a>
   <img src="docs/badge-language.svg" alt="Top language">
   <img src="docs/badge-python.svg" alt="Python 3.11 | 3.12 | 3.13 | 3.14">
