@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="202" height="20" viewBox="0 0 202 20" role="img" aria-label="live sample run: GitHub Pages">
+  <title>live sample run: GitHub Pages</title>
+  <rect width="202" height="20" rx="4" fill="#4c1"/>
+  <rect width="111" height="20" rx="4" fill="#0B192E"/><path d="M111 0h6v20h-6z" fill="#4c1"/>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" font-weight="700" letter-spacing="0">
+    <text x="55.5" y="10" fill="#FFFFFF">live sample run</text>
+    <text x="156.5" y="10" fill="#FFFFFF">GitHub Pages</text>
+  </g>
+</svg>
