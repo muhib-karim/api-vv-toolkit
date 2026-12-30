@@ -42,6 +42,9 @@ packages = ["src/api_vv"]
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+# tools/generate_badges.py is a vendored badge generator with a compact style of its own;
+# the product lint gate covers src/, examples/, scripts/ and tests/.
+extend-exclude = ["tools/generate_badges.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
