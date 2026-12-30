@@ -28,7 +28,7 @@
   <a href="https://muhib-karim.github.io/api-vv-toolkit/"><img src="docs/badge-live-sample-run.svg" alt="Live sample run"></a>
   <a href="#measured-results-the-llm-gate-against-live-models"><img src="docs/badge-results.svg" alt="Measured results"></a>
   <a href="CITATION.cff"><img src="docs/badge-cite.svg" alt="Cite"></a>
-  <a href="https://github.com/muhib-karim/api-vv-toolkit/releases"><img src="docs/badge-total-downloads.svg" alt="Total Downloads"></a>
+  <a href="https://github.com/muhib-karim/api-vv-toolkit/releases"><img src="https://badge-service.ai-dev-2024.workers.dev/muhib-karim/api-vv-toolkit.svg" alt="Total Downloads"></a>
   <a href="https://github.com/muhib-karim/api-vv-toolkit/stargazers"><img src="docs/badge-stars.svg" alt="GitHub Stars"></a>
   <a href="https://github.com/muhib-karim/api-vv-toolkit/network/members"><img src="docs/badge-forks.svg" alt="GitHub Forks"></a>
   <a href="https://buymeacoffee.com/muhib.karim"><img src="docs/badge-buy-me-a-coffee.svg" alt="Buy Me a Coffee"></a>
